@@ -75,7 +75,7 @@ public class HomeController : Controller
         using var conn = new SqliteConnection(_connString);
         conn.Open();
 
-        // Vulnerable to SQL Injection
+        // Vulnerable to SQL Injection - FLAW #1
         string query = "SELECT * FROM Users " + "WHERE LastLoginIP = '" + ip + "'";
 
         using var cmd = new SqliteCommand(query, conn);
@@ -95,31 +95,63 @@ public class HomeController : Controller
     }
 
     [HttpGet]
-    public IActionResult SearchUser(string username)
+    public IActionResult SearchUsers(string searchTerm)
     {
         var _connString = _config.GetConnectionString("DefaultConnection");
+        var results = new List<Dictionary<string, object>>();
 
         using var conn = new SqliteConnection(_connString);
         conn.Open();
 
-        // SQL Injection Flaw #1: Blind SQL Injection via string concatenation
-        string query = "SELECT * FROM Users WHERE UserName = '" + username + "' LIMIT 1";
+        // Vulnerable to SQL Injection - FLAW #2: Dynamic search query
+        string query = "SELECT Id, UserName, Email FROM Users WHERE UserName LIKE '%" + searchTerm + "%' OR Email LIKE '%" + searchTerm + "%'";
 
         using var cmd = new SqliteCommand(query, conn);
         using var reader = cmd.ExecuteReader();
 
-        if (reader.Read())
+        while (reader.Read())
         {
-            ViewData["Id"] = reader["Id"].ToString();
-            ViewData["UserName"] = reader["UserName"].ToString();
-            ViewData["Email"] = reader["Email"].ToString();
-            ViewData["Role"] = reader["Role"].ToString();
-        }
-        else
-        {
-            ViewData["Message"] = "User not found";
+            var row = new Dictionary<string, object>
+            {
+                { "Id", reader["Id"].ToString() ?? "" },
+                { "UserName", reader["UserName"].ToString() ?? "" },
+                { "Email", reader["Email"].ToString() ?? "" }
+            };
+            results.Add(row);
         }
 
+        ViewData["Results"] = results;
+        ViewData["SearchTerm"] = searchTerm;
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult FilterByRole(string role)
+    {
+        var _connString = _config.GetConnectionString("DefaultConnection");
+        var results = new List<Dictionary<string, object>>();
+
+        using var conn = new SqliteConnection(_connString);
+        conn.Open();
+
+        // Vulnerable to SQL Injection - FLAW #3: ORDER BY injection
+        string query = "SELECT * FROM Users ORDER BY " + role;
+
+        using var cmd = new SqliteCommand(query, conn);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            var row = new Dictionary<string, object>
+            {
+                { "Id", reader["Id"].ToString() ?? "" },
+                { "UserName", reader["UserName"].ToString() ?? "" },
+                { "Role", reader["Role"].ToString() ?? "" }
+            };
+            results.Add(row);
+        }
+
+        ViewData["Results"] = results;
         return View();
     }
 
@@ -151,65 +183,8 @@ public class HomeController : Controller
     }
 
     [HttpGet]
-    public IActionResult GetUserByEmail(string email)
-    {
-        var _connString = _config.GetConnectionString("DefaultConnection");
-
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
-
-        // SQL Injection Flaw #2: Time-based Blind SQL Injection via format string
-        string query = $"SELECT * FROM Users WHERE Email = '{email}'";
-
-        using var cmd = new SqliteCommand(query, conn);
-        var result = cmd.ExecuteScalar();
-
-        if (result != null)
-        {
-            ViewData["Message"] = "User found";
-        }
-        else
-        {
-            ViewData["Message"] = "User not found";
-        }
-
-        return View();
-    }
-
-    [HttpGet]
     public IActionResult InformationDisclosure()
     {
-        return View();
-    }
-
-    [HttpGet]
-    public IActionResult SortUsers(string sortBy)
-    {
-        var _connString = _config.GetConnectionString("DefaultConnection");
-
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
-
-        // SQL Injection Flaw #3: ORDER BY clause injection via concatenation
-        string query = "SELECT Id, UserName, Email, Role FROM Users ORDER BY " + sortBy;
-
-        using var cmd = new SqliteCommand(query, conn);
-        using var reader = cmd.ExecuteReader();
-
-        var users = new List<Dictionary<string, string>>();
-
-        while (reader.Read())
-        {
-            users.Add(new Dictionary<string, string>
-            {
-                { "Id", reader["Id"].ToString() },
-                { "UserName", reader["UserName"].ToString() },
-                { "Email", reader["Email"].ToString() },
-                { "Role", reader["Role"].ToString() }
-            });
-        }
-
-        ViewData["Users"] = users;
         return View();
     }
 
