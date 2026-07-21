@@ -75,7 +75,7 @@ public class HomeController : Controller
         using var conn = new SqliteConnection(_connString);
         conn.Open();
 
-        // Vulnerable to SQL Injection
+        // Vulnerable to SQL Injection - FLAW #1
         string query = "SELECT * FROM Users " + "WHERE LastLoginIP = '" + ip + "'";
 
         using var cmd = new SqliteCommand(query, conn);
@@ -91,6 +91,67 @@ public class HomeController : Controller
             ViewData["Role"] = reader["Role"].ToString();
         }
 
+        return View();
+    }
+
+    [HttpGet]
+    public IActionResult SearchUsers(string searchTerm)
+    {
+        var _connString = _config.GetConnectionString("DefaultConnection");
+        var results = new List<Dictionary<string, object>>();
+
+        using var conn = new SqliteConnection(_connString);
+        conn.Open();
+
+        // Vulnerable to SQL Injection - FLAW #2: Dynamic search query
+        string query = "SELECT Id, UserName, Email FROM Users WHERE UserName LIKE '%" + searchTerm + "%' OR Email LIKE '%" + searchTerm + "%'";
+
+        using var cmd = new SqliteCommand(query, conn);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            var row = new Dictionary<string, object>
+            {
+                { "Id", reader["Id"].ToString() ?? "" },
+                { "UserName", reader["UserName"].ToString() ?? "" },
+                { "Email", reader["Email"].ToString() ?? "" }
+            };
+            results.Add(row);
+        }
+
+        ViewData["Results"] = results;
+        ViewData["SearchTerm"] = searchTerm;
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult FilterByRole(string role)
+    {
+        var _connString = _config.GetConnectionString("DefaultConnection");
+        var results = new List<Dictionary<string, object>>();
+
+        using var conn = new SqliteConnection(_connString);
+        conn.Open();
+
+        // Vulnerable to SQL Injection - FLAW #3: ORDER BY injection
+        string query = "SELECT * FROM Users ORDER BY " + role;
+
+        using var cmd = new SqliteCommand(query, conn);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            var row = new Dictionary<string, object>
+            {
+                { "Id", reader["Id"].ToString() ?? "" },
+                { "UserName", reader["UserName"].ToString() ?? "" },
+                { "Role", reader["Role"].ToString() ?? "" }
+            };
+            results.Add(row);
+        }
+
+        ViewData["Results"] = results;
         return View();
     }
 
