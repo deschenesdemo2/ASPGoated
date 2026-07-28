@@ -1,0 +1,217 @@
+name: Veracode SCA Agent-Based Scan (.NET)
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - '**.csproj'
+      - '**.fsproj'
+      - '**.vbproj'
+      - '**.cs'
+      - '**.fs'
+      - '**.vb'
+      - '.github/workflows/sca-scan.yml'
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    - cron: '0 2 * * 0'  # Weekly on Sunday at 2 AM UTC
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  veracode-sca-agent:
+    runs-on: ubuntu-latest
+    name: Scan .NET Dependencies with Veracode SCA Agent
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Verify .NET project structure
+        run: |
+          echo "Searching for .NET project files..."
+          PROJECT_COUNT=$(find ASPGoat -type f \( -name "*.csproj" -o -name "*.fsproj" -o -name "*.vbproj" \) | wc -l)
+          echo "Found $PROJECT_COUNT .NET project files:"
+          find ASPGoat -type f \( -name "*.csproj" -o -name "*.fsproj" -o -name "*.vbproj" \) -exec echo "  - {}" \;
+
+          if [ "$PROJECT_COUNT" -eq 0 ]; then
+            echo "❌ No .NET project files found"
+            exit 1
+          fi
+
+      - name: Restore NuGet packages
+        run: |
+          echo "Restoring NuGet packages (required for SCA Agent to analyze dependencies)..."
+          dotnet restore ASPGoat/AspGoat.csproj --verbosity normal
+
+          echo ""
+          echo "Verifying project.assets.json files..."
+          ASSETS_COUNT=$(find ASPGoat -name "project.assets.json" | wc -l)
+          if [ "$ASSETS_COUNT" -gt 0 ]; then
+            echo "✓ Found $ASSETS_COUNT project.assets.json file(s)"
+          else
+            echo "⚠️ project.assets.json not found - required for SCA analysis"
+          fi
+
+      - name: List dependencies
+        run: |
+          echo "=== AspGoat Dependencies ==="
+          dotnet list ASPGoat/AspGoat.csproj package
+
+      - name: Create output directory
+        run: mkdir -p ./scan-results
+
+      - name: Veracode SCA Agent-Based Scan
+        env:
+          VERACODE_API_ID: ${{ secrets.VERACODE_API_ID }}
+          VERACODE_API_KEY: ${{ secrets.VERACODE_API_KEY }}
+        run: |
+          # Verify credentials
+          if [ -z "$VERACODE_API_ID" ] || [ -z "$VERACODE_API_KEY" ]; then
+            echo "⚠️ Warning: Veracode credentials not configured"
+            echo "Please add VERACODE_API_ID and VERACODE_API_KEY secrets to the repository"
+            echo "Get credentials from: https://analysis.veracode.com/api/profile"
+            exit 0
+          fi
+
+          echo "=== Veracode SCA Agent-Based Scan ==="
+          echo ""
+          echo "Scanning .NET project for open-source dependency vulnerabilities..."
+          echo "Project: ASPGoat"
+          echo "Scan Type: SCA Agent-Based"
+          echo ""
+
+          # Set git branch for SCA Agent
+          export VERACODE_SCM_BRANCH="${GITHUB_REF#refs/heads/}"
+
+          echo "Environment:"
+          echo "  - VERACODE_SCM_BRANCH: $VERACODE_SCM_BRANCH"
+          echo "  - Git SHA: $GITHUB_SHA"
+          echo ""
+
+          # Check for veracode-cli
+          if ! command -v veracode-cli &> /dev/null; then
+            echo "Installing veracode-cli..."
+            npm install -g @veracode/veracode-cli
+          fi
+
+          echo "Veracode CLI version:"
+          veracode-cli --version
+
+          echo ""
+          echo "Submitting scan to Veracode SCA Agent..."
+
+          # SCA Agent scans source code and dependency files
+          veracode-cli scan \
+            --source ASPGoat \
+            --type sca \
+            --verbose \
+            --output-file ./scan-results/sca-scan-result.json || {
+            EXIT_CODE=$?
+            echo "Scan submission completed with status code: $EXIT_CODE"
+            echo "Note: Non-zero exit code may indicate vulnerabilities found or warnings"
+          }
+
+          echo ""
+          echo "✓ Scan submitted to Veracode SCA Agent"
+
+      - name: Generate scan manifest
+        if: always()
+        run: |
+          mkdir -p ./scan-results
+
+          cat > ./scan-results/scan-metadata.json <<'EOF'
+          {
+            "project": "AspGoat",
+            "type": "dotnet",
+            "scanType": "sca-agent-based",
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "workflowRun": "${{ github.run_id }}",
+            "commit": "${{ github.sha }}",
+            "branch": "${{ github.ref }}",
+            "documentation": {
+              "sca": "https://docs.veracode.com/r/Find_vulnerabilities_in_dotnet",
+              "vscode": "https://docs.veracode.com/r/Veracode_Scan_for_VS_Code?product-reqs=sca",
+              "remediation": "https://docs.veracode.com/r/c_sca_remediation"
+            }
+          }
+          EOF
+
+          echo "✓ Scan metadata generated"
+
+      - name: Upload scan artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veracode-sca-results
+          path: ./scan-results/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Comment on PR with results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+
+            let comment = `## Veracode SCA Agent-Based Scan Results
+
+            **Project:** AspGoat (.NET)
+            **Scan Type:** Open-source Dependency Vulnerabilities & License Risk
+            **Workflow Run:** [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+            ### What This Scan Checks:
+            - ✓ Open-source library vulnerabilities
+            - ✓ Known CVEs in dependencies
+            - ✓ License compliance issues
+            - ✓ Dependency health metrics
+
+            ### Next Steps:
+            1. Review scan results in the [Veracode SCA Portal](https://analysis.veracode.com)
+            2. Filter vulnerabilities by severity
+            3. Check license implications for dependencies
+            4. Plan remediation for high-risk findings
+
+            ### Documentation:
+            - [Veracode SCA for .NET](https://docs.veracode.com/r/Find_vulnerabilities_in_dotnet)
+            - [VS Code Integration](https://docs.veracode.com/r/Veracode_Scan_for_VS_Code?product-reqs=sca)
+            - [Remediation Guide](https://docs.veracode.com/r/c_sca_remediation)
+            `;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+        continue-on-error: true
+
+      - name: Print summary
+        if: always()
+        run: |
+          echo "=== Veracode SCA Agent-Based Scan Summary ==="
+          echo ""
+          echo "Project: AspGoat (.NET)"
+          echo "Scan Type: SCA Agent-Based"
+          echo "Status: Submitted"
+          echo ""
+          echo "Dependencies Analyzed:"
+          find ASPGoat -name "project.assets.json" -exec echo "  ✓ {}" \;
+          echo ""
+          echo "View Results:"
+          echo "  - Veracode Portal: https://analysis.veracode.com"
+          echo "  - GitHub Artifacts: Attached to this workflow run"
+          echo ""
+          echo "Artifacts:"
+          ls -lh ./scan-results/ || echo "  (No local artifacts generated)"

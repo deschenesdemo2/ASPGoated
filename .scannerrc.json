@@ -1,0 +1,45 @@
+{
+  "veracode": {
+    "sca": {
+      "enabled": true,
+      "cli": "srcclr",
+      "dotnet": {
+        "projectPath": "./ASPGoat",
+        "projectFiles": [
+          "*.csproj",
+          "*.fsproj",
+          "*.vbproj"
+        ],
+        "requirementFiles": [
+          "project.assets.json"
+        ],
+        "dependencyFormat": "PackageReference"
+      }
+    },
+    "documentation": "https://docs.veracode.com/r/Find_vulnerabilities_in_dotnet"
+  },
+  "scan": {
+    "enabled": true,
+    "type": "SCA",
+    "commands": {
+      "restore": "dotnet restore",
+      "scan": "srcclr scan"
+    },
+    "outputDirectory": "./scan-results"
+  },
+  "exclusions": {
+    "paths": [
+      "**/obj/**",
+      "**/bin/**",
+      "**/.git/**",
+      "**/node_modules/**"
+    ]
+  },
+  "results": {
+    "portal": "https://analysis.veracode.com",
+    "formats": [
+      "json",
+      "html"
+    ]
+  }
+}
