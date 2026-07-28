@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.51.25168
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AspGoat", "AspGoat.csproj", "{C8C27C3A-0EF8-887D-328C-D080B75924F6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C8C27C3A-0EF8-887D-328C-D080B75924F6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8C27C3A-0EF8-887D-328C-D080B75924F6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8C27C3A-0EF8-887D-328C-D080B75924F6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8C27C3A-0EF8-887D-328C-D080B75924F6}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {CAD00AD8-9D40-49C8-9412-018AE0F1F1A2}
+	EndGlobalSection
+EndGlobal
