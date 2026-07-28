@@ -1,6 +1,6 @@
 name: Master Branch Workflow
 
-on:
+on: 
   push:
     branches:
       - master
